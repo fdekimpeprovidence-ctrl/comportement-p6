@@ -301,7 +301,7 @@ table.recap tr:hover td { background: var(--bg); }
     <table class="recap">
       <thead><tr>
         <th>Élève</th><th>∑⚠</th>
-        <th>Bav.</th><th>Resp.</th><th>Bag.</th><th>Mat.</th><th>Ass.</th><th>Soin</th><th>Dev.</th><th>Dér.</th><th>Ret.</th><th>Wesh</th><th>Désor.</th>
+        <th>Bav.</th><th>Resp.</th><th>Bag.</th><th>Mat.</th><th>Ass.</th><th>Soin</th><th>Dev.</th><th>Dér.</th><th>Ret.</th><th>Wesh</th><th>Désor.</th><th>Coll.</th><th>Aff.</th>
         <th>✓Part.</th><th>✓Serv.</th><th>✓Prêt</th><th>✓Irrépr.</th><th>Seuil</th>
       </tr></thead>
       <tbody id="recapBody"></tbody>
@@ -370,10 +370,12 @@ const BAD = [
   "Dérange le cours",                  // 7 → 7 pts
   "Retard à l'école",                  // 8 → 5 pts
   "Dit WESH",                          // 9 → 3 pts
-  "Affaires en désordre"               // 10 → 3 pts
+  "Affaires en désordre",              // 10 → 3 pts
+  "Non respect de la collation saine", // 11 → 3 pts
+  "Non respect des affaires"           // 12 → 3 pts
 ];
 // Coût en points devinettes pour effacer 1 barre
-const BAD_COST = [3, 10, 10, 5, 3, 5, 7, 7, 5, 3, 3];
+const BAD_COST = [3, 10, 10, 5, 3, 5, 7, 7, 5, 3, 3, 3, 3];
 
 const GOOD = [
   "Participe en classe",
@@ -394,7 +396,7 @@ function initState() {
   const s = { tr: {}, sanctions: {}, points: {} };
   ["T1","T2","T3"].forEach(t => {
     s.tr[t] = {};
-    ELEVES.forEach(e => { s.tr[t][e] = { bad: Array(11).fill(0), good: Array(4).fill(0), hist: [], note: "" }; });
+    ELEVES.forEach(e => { s.tr[t][e] = { bad: Array(13).fill(0), good: Array(4).fill(0), hist: [], note: "" }; });
   });
   ELEVES.forEach(e => {
     s.sanctions[e] = { tickets: [], retenues: [], renvois: [] };
@@ -410,9 +412,9 @@ function ensureState() {
   ["T1","T2","T3"].forEach(t => {
     if (!st.tr[t]) st.tr[t] = {};
     ELEVES.forEach(e => {
-      if (!st.tr[t][e]) st.tr[t][e] = { bad: Array(11).fill(0), good: Array(4).fill(0), hist: [], note: "" };
+      if (!st.tr[t][e]) st.tr[t][e] = { bad: Array(13).fill(0), good: Array(4).fill(0), hist: [], note: "" };
       // Migration : complète les tableaux si trop courts
-      while (st.tr[t][e].bad.length < 11) st.tr[t][e].bad.push(0);
+      while (st.tr[t][e].bad.length < 13) st.tr[t][e].bad.push(0);
       while (st.tr[t][e].good.length < 4) st.tr[t][e].good.push(0);
     });
   });
