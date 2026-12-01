@@ -320,6 +320,7 @@ table.recap tr:hover td { background: var(--bg); }
     <span class="sfilter" onclick="setSanFilter(this,'retenue')">⏱ Avec retenues</span>
     <span class="sfilter" onclick="setSanFilter(this,'renvoi')">🚫 Avec renvois</span>
   </div>
+  <div id="ticketsDus"></div>
   <div id="sanctionsList"></div>
 </div>
 
@@ -874,8 +875,109 @@ window.setSanFilter = function(el, val) {
   el.classList.add('active'); sanFilter=val; renderSanctions();
 }
 
+
+// ── Tickets dus (15 barres atteintes) ──
+function barsTotalT(name, t) {
+  const d = st.tr?.[t]?.[name];
+  return d ? d.bad.reduce((a,b)=>a+b,0) : 0;
+}
+function ticketsDusDetail(name) {
+  // pour chaque trimestre : floor(barres/15) - tickets déjà attribués pour ce motif
+  const res = [];
+  ["T1","T2","T3"].forEach(t => {
+    const bars = barsTotalT(name, t);
+    const dus = Math.floor(bars / 15);
+    const faits = (gs(name).tickets||[]).filter(k => k.auto && k.trim === t).length;
+    const reste = Math.max(0, dus - faits);
+    if (dus > 0 || faits > 0) res.push({t, bars, dus, faits, reste});
+  });
+  return res;
+}
+function renderTicketsDus() {
+  const box = document.getElementById('ticketsDus');
+  if (!box) return;
+  const lignes = [];
+  let totalReste = 0, totalFaits = 0;
+  ELEVES.forEach((name, idx) => {
+    const det = ticketsDusDetail(name);
+    det.forEach(d => {
+      totalReste += d.reste; totalFaits += d.faits;
+      lignes.push({name, idx, ...d});
+    });
+  });
+  if (!lignes.length) {
+    box.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;color:var(--text2)">🎫 Aucun élève n'a encore atteint 15 barres.</div>`;
+    return;
+  }
+  lignes.sort((a,b) => b.reste - a.reste || a.name.localeCompare(b.name,'fr'));
+  let html = `<div style="background:var(--surface);border:1px solid var(--red-mid);border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:var(--shadow)">
+    <div style="font-size:14px;font-weight:600;margin-bottom:2px">🎫 Tickets liés aux 15 barres</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${totalReste>0?`<strong style="color:var(--red)">${totalReste} ticket${totalReste>1?'s':''} à attribuer</strong> · `:'✅ Tout est attribué · '}${totalFaits} déjà attribué${totalFaits>1?'s':''}</div>`;
+  lignes.forEach(l => {
+    const ok = l.reste === 0;
+    html += `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bg2);flex-wrap:wrap">
+      <div style="flex:1;min-width:120px"><div style="font-weight:600;font-size:13px">${l.name}</div>
+      <div style="font-size:11px;color:var(--text2)">${l.t} · ${l.bars} barres · ${l.dus} ticket${l.dus>1?'s':''} dû${l.dus>1?'s':''} · ${l.faits} attribué${l.faits>1?'s':''}</div></div>
+      ${ok
+        ? `<span style="font-size:12px;color:var(--green);font-weight:600">✅ comptabilisé</span>`
+        : `<button class="btn prim" style="padding:5px 12px" onclick="attribuerTicketBarres(${l.idx},'${l.t}')">+ Attribuer ${l.reste>1?'1 ('+l.reste+' restants)':'le ticket'}</button>`}
+      ${(!ok && (gs(l.name).tickets||[]).some(k=>!k.auto))
+        ? `<button class="btn" style="padding:5px 10px;font-size:12px" onclick="lierTicketExistant(${l.idx},'${l.t}')">🔗 Déjà donné à la main</button>`:''}
+      ${l.faits>0
+        ? `<button class="btn" style="padding:5px 10px;font-size:12px;color:var(--red)" onclick="retirerTicketBarres(${l.idx},'${l.t}')">↩ Retirer</button>`:''}
+    </div>`;
+  });
+  html += `</div>`;
+  box.innerHTML = html;
+}
+window.attribuerTicketBarres = function(idx, t) {
+  const name = ELEVES[idx];
+  const det = ticketsDusDetail(name).find(d => d.t === t);
+  if (!det || det.reste <= 0) return;
+  const n = det.faits + 1;
+  gs(name).tickets.push({
+    date: today(),
+    raison: `15 barres atteintes (${t}) — ${n}${n===1?'er':'e'} palier`,
+    note: '',
+    auto: true,
+    trim: t
+  });
+  const nT = gs(name).tickets.length;
+  scheduleSave();
+  renderSanctions();
+  renderStudents();
+  if (nT % 3 === 0) setTimeout(() => alert(`⚠ ${name} a atteint ${nT} tickets → retenue à planifier !`), 300);
+}
+
+window.lierTicketExistant = function(idx, t) {
+  const name = ELEVES[idx];
+  const tk = gs(name).tickets;
+  const candidats = tk.map((k,i)=>({k,i})).filter(x=>!x.k.auto);
+  if (!candidats.length) { alert('Aucun ticket encodé à la main pour cet élève.'); return; }
+  const liste = candidats.map((x,n)=>`${n+1}. ${x.k.date} — ${x.k.raison||'(sans raison)'}`).join('\n');
+  const rep = prompt(`Quel ticket de ${name} correspond aux 15 barres (${t}) ?\n\n${liste}\n\nTape son numéro :`);
+  const n = parseInt(rep);
+  if (!n || n < 1 || n > candidats.length) return;
+  const cible = candidats[n-1].k;
+  cible.auto = true; cible.trim = t;
+  scheduleSave(); renderSanctions(); renderStudents();
+}
+window.retirerTicketBarres = function(idx, t) {
+  const name = ELEVES[idx];
+  const tk = gs(name).tickets;
+  for (let i = tk.length - 1; i >= 0; i--) {
+    if (tk[i].auto && tk[i].trim === t) {
+      if (!confirm(`Retirer le ticket "${tk[i].raison}" de ${name} ?`)) return;
+      tk.splice(i, 1);
+      scheduleSave(); renderSanctions(); renderStudents();
+      return;
+    }
+  }
+}
+
 function renderSanctions() {
   ensureState();
+  renderTicketsDus();
   const c=document.getElementById('sanctionsList'); c.innerHTML='';
   const filtered=ELEVES.filter(name=>{
     const sd=gs(name);
